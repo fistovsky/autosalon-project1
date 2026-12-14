@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Автосалон — інформаційна система</title>
+<style>
+:root{--bg:#eef1f4;--ink:#1c2530;--mute:#5b6775;--line:#cfd6dd;--card:#fff;--acc:#0b5d6b;--acc2:#e0f0f2;--bad:#a8321f}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:12px 24px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:18px;letter-spacing:.3px}
+nav{display:flex;gap:4px;padding:10px 24px 0;border-bottom:1px solid var(--line);background:#fff;flex-wrap:wrap}
+nav button{border:0;background:none;padding:10px 16px;cursor:pointer;font:inherit;color:var(--mute);border-bottom:3px solid transparent}
+nav button.on{color:var(--acc);border-color:var(--acc);font-weight:600}
+main{padding:20px 24px;max-width:1100px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;font-size:13px}
+input,select{padding:8px;border:1px solid var(--line);border-radius:4px;font:inherit;margin:0 6px 6px 0}
+button.b{background:var(--acc);color:#fff;border:0;padding:8px 14px;border-radius:4px;cursor:pointer;font:inherit}
+button.s{background:var(--acc2);color:var(--acc);border:0;padding:4px 10px;border-radius:4px;cursor:pointer}
+button.d{background:#f7e3df;color:var(--bad);border:0;padding:4px 10px;border-radius:4px;cursor:pointer}
+.tag{padding:2px 8px;border-radius:10px;font-size:12px;background:var(--acc2);color:var(--acc)}
+.tag.sold{background:#f7e3df;color:var(--bad)}.tag.reserved{background:#fff1cf;color:#7a5a00}
+#msg{position:fixed;bottom:16px;right:16px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:4px;display:none}
+#login{max-width:340px;margin:90px auto}
+.hide{display:none}
+.stat{display:inline-block;margin-right:32px}.stat b{font-size:26px;display:block}
+</style>
+</head>
+<body>
+<div id="login" class="card">
+  <h2>Вхід у систему</h2>
+  <input id="lg" placeholder="Логін" value="manager"><br>
+  <input id="pw" type="password" placeholder="Пароль" value="manager"><br>
+  <button class="b" onclick="doLogin()">Увійти</button>
+</div>
+
+<div id="app" class="hide">
+  <header><b>Автосалон</b><span><span id="who"></span> <button class="s" onclick="location.reload()">Вийти</button></span></header>
+  <nav id="tabs"></nav>
+  <main id="view"></main>
+</div>
+<div id="msg"></div>
+
+<script>
+let T="",ROLE="",TAB="cars";
+const $=s=>document.querySelector(s);
+const money=n=>Number(n).toLocaleString("uk-UA")+" $";
+const stUA={available:"у наявності",reserved:"резерв",sold:"продано",planned:"заплановано",done:"проведено",cancelled:"скасовано"};
+
+function toast(t){const m=$("#msg");m.textContent=t;m.style.display="block";setTimeout(()=>m.style.display="none",3000)}
+async function api(path,method="GET",body){
+  const r=await fetch("/api"+path,{method,headers:{"Content-Type":"application/json",Authorization:T},body:body?JSON.stringify(body):undefined});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok){toast(typeof d.detail==="string"?d.detail:"Помилка введених даних");throw d}
+  return d;
+}
+async function doLogin(){
+  try{
+    const r=await api("/login","POST",{login:$("#lg").value,password:$("#pw").value});
+    T=r.token;ROLE=r.role;$("#who").textContent=r.name+" ("+r.role+")";
+    $("#login").classList.add("hide");$("#app").classList.remove("hide");
+    const tabs=[["cars","Автомобілі"],["clients","Клієнти"],["sales","Продажі"],["drives","Тест-драйви"]];
+    if(ROLE==="admin")tabs.push(["report","Звіт"]);
+    $("#tabs").innerHTML=tabs.map(t=>`<button data-t="${t[0]}" onclick="go('${t[0]}')">${t[1]}</button>`).join("");
+    go("cars");
+  }catch(e){}
+}
+function go(t){TAB=t;document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));VIEWS[t]()}
+
+const VIEWS={
+async cars(){
+  const q=`?brand=${encodeURIComponent($("#fb")?.value||"")}&status=${$("#fs")?.value||""}&max_price=${$("#fp")?.value||0}`;
+  const cars=await api("/cars"+q);
+  const adm=ROLE==="admin";
+  $("#view").innerHTML=`
+  <div class="card"><input id="fb" placeholder="Марка" value="${$("#fb")?.value||""}">
+    <select id="fs"><option value="">Усі статуси</option><option value="available">у наявності</option><option value="sold">продано</option></select>
+    <input id="fp" type="number" placeholder="Макс. ціна" style="width:120px">
+    <button class="b" onclick="VIEWS.cars()">Знайти</button></div>
+  ${adm?`<div class="card"><b>Додати авто</b><br>
+    <input id="n_vin" placeholder="VIN"><input id="n_br" placeholder="Марка"><input id="n_mo" placeholder="Модель">
+    <input id="n_y" type="number" placeholder="Рік" style="width:90px"><input id="n_c" placeholder="Колір" style="width:100px">
+    <input id="n_m" type="number" placeholder="Пробіг" style="width:100px"><input id="n_p" type="number" placeholder="Ціна $" style="width:110px">
+    <button class="b" onclick="addCar()">Додати</button></div>`:""}
+  <div class="card"><table><tr><th>Авто</th><th>Рік</th><th>Пробіг</th><th>Ціна</th><th>Статус</th><th></th></tr>
+  ${cars.map(c=>`<tr><td><b>${c.brand} ${c.model}</b><br><small>${c.vin}</small></td><td>${c.year}</td><td>${c.mileage} км</td><td>${money(c.price)}</td>
+   <td><span class="tag ${c.status}">${stUA[c.status]}</span></td>
+   <td>${adm?`<button class="d" onclick="delCar(${c.id})">Видалити</button>`:""}</td></tr>`).join("")}</table></div>`;
+},
+async clients(){
+  const cl=await api("/clients");
+  $("#view").innerHTML=`<div class="card"><b>Новий клієнт</b><br>
+   <input id="c_n" placeholder="ПІБ"><input id="c_p" placeholder="Телефон"><input id="c_e" placeholder="Email">
+   <button class="b" onclick="addClient()">Зберегти</button></div>
+   <div class="card"><table><tr><th>ID</th><th>ПІБ</th><th>Телефон</th><th>Email</th></tr>
+   ${cl.map(c=>`<tr><td>${c.id}</td><td>${c.full_name}</td><td>${c.phone}</td><td>${c.email||""}</td></tr>`).join("")}</table></div>`;
+},
+async sales(){
+  const [s,cars,cl]=await Promise.all([api("/sales"),api("/cars?status=available"),api("/clients")]);
+  $("#view").innerHTML=`<div class="card"><b>Оформити продаж</b><br>
+   <select id="s_car">${cars.map(c=>`<option value="${c.id}" data-p="${c.price}">${c.brand} ${c.model} — ${money(c.price)}</option>`).join("")}</select>
+   <select id="s_cl">${cl.map(c=>`<option value="${c.id}">${c.full_name}</option>`).join("")}</select>
+   <input id="s_pr" type="number" placeholder="Фінальна ціна">
+   <button class="b" onclick="sell()">Продати</button></div>
+   <div class="card"><table><tr><th>Дата</th><th>Авто</th><th>Клієнт</th><th>Менеджер</th><th>Ціна</th></tr>
+   ${s.map(x=>`<tr><td>${x.sale_date}</td><td>${x.car}</td><td>${x.client}</td><td>${x.manager}</td><td>${money(x.final_price)}</td></tr>`).join("")}</table></div>`;
+  const sel=$("#s_car");const fill=()=>{const o=sel.selectedOptions[0];if(o)$("#s_pr").value=o.dataset.p};sel.onchange=fill;fill();
+},
+async drives(){
+  const [d,cars,cl]=await Promise.all([api("/test-drives"),api("/cars?status=available"),api("/clients")]);
+  $("#view").innerHTML=`<div class="card"><b>Записати на тест-драйв</b><br>
+   <select id="d_car">${cars.map(c=>`<option value="${c.id}">${c.brand} ${c.model}</option>`).join("")}</select>
+   <select id="d_cl">${cl.map(c=>`<option value="${c.id}">${c.full_name}</option>`).join("")}</select>
+   <input id="d_dt" type="datetime-local"><button class="b" onclick="book()">Записати</button></div>
+   <div class="card"><table><tr><th>Дата</th><th>Авто</th><th>Клієнт</th><th>Статус</th><th></th></tr>
+   ${d.map(x=>`<tr><td>${x.drive_date.replace("T"," ")}</td><td>${x.car}</td><td>${x.client}</td><td><span class="tag">${stUA[x.status]}</span></td>
+   <td>${x.status==="planned"?`<button class="s" onclick="ds(${x.id},'done')">Проведено</button> <button class="d" onclick="ds(${x.id},'cancelled')">Скасувати</button>`:""}</td></tr>`).join("")}</table></div>`;
+},
+async report(){
+  const r=await api("/reports/summary");
+  $("#view").innerHTML=`<div class="card"><span class="stat"><b>${r.sales_count}</b>продажів</span>
+   <span class="stat"><b>${money(r.revenue)}</b>виручка</span>
+   <span class="stat"><b>${r.stock.available||0}</b>у наявності</span></div>
+   <div class="card"><b>Результати менеджерів</b><table><tr><th>Менеджер</th><th>Продажів</th><th>Сума</th></tr>
+   ${r.by_manager.map(m=>`<tr><td>${m.full_name}</td><td>${m.n}</td><td>${money(m.s)}</td></tr>`).join("")}</table></div>`;
+}};
+
+async function addCar(){
+  try{await api("/cars","POST",{vin:$("#n_vin").value,brand:$("#n_br").value,model:$("#n_mo").value,year:+$("#n_y").value,color:$("#n_c").value,mileage:+$("#n_m").value||0,price:+$("#n_p").value});toast("Авто додано");VIEWS.cars()}catch(e){}}
+async function delCar(id){if(!confirm("Видалити авто?"))return;try{await api("/cars/"+id,"DELETE");VIEWS.cars()}catch(e){}}
+async function addClient(){try{await api("/clients","POST",{full_name:$("#c_n").value,phone:$("#c_p").value,email:$("#c_e").value});toast("Клієнта збережено");VIEWS.clients()}catch(e){}}
+async function sell(){try{await api("/sales","POST",{car_id:+$("#s_car").value,client_id:+$("#s_cl").value,final_price:+$("#s_pr").value});toast("Продаж оформлено");VIEWS.sales()}catch(e){}}
+async function book(){try{await api("/test-drives","POST",{car_id:+$("#d_car").value,client_id:+$("#d_cl").value,drive_date:$("#d_dt").value});toast("Запис створено");VIEWS.drives()}catch(e){}}
+async function ds(id,s){await api(`/test-drives/${id}/${s}`,"PATCH");VIEWS.drives()}
+</script>
+</body>
+</html>
